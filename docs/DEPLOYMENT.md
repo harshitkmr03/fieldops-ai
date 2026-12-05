@@ -1,6 +1,6 @@
-# FieldOps AI — 100% Free-Tier Cloud Deployment Guide
+# FieldOps AI — Cloud Deployment Guide
 
-This guide deploys **FieldOps AI** live for **$0/month** across **Supabase** (PostgreSQL + `pgvector`), **Render** (Java 25 Spring Boot + Python FastAPI), **Vercel** (React + Vite + Leaflet), and **Google AI Studio** (Gemini free tier).
+This guide walks through deploying **FieldOps AI** with **Supabase** (PostgreSQL + `pgvector`), **Render** (Java 25 Spring Boot + Python FastAPI), **Vercel** (React + Vite + Leaflet), and **Google AI Studio** (Gemini). Provider plans, pricing, quotas, and availability change; check current terms before deployment. Some providers may offer free tiers, with limits.
 
 ---
 
