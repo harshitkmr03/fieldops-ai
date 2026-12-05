@@ -1,0 +1,13 @@
+-- ============================================================================
+-- Enable pgvector extension for storing & querying PDF manual embeddings
+-- alongside standard relational tables (mirrors Supabase PostgreSQL setup).
+--
+-- Why pgvector instead of a separate vector DB (Pinecone/Qdrant)?
+--   1. Keeps hosting 100% free-tier inside a single Supabase database.
+--   2. Allows atomic SQL JOINs between vector chunks and repair metadata.
+--
+-- Why no PostGIS extension?
+--   Technician proximity matching uses the Haversine formula directly in Java/SQL,
+--   keeping local H2 unit tests and Supabase PostgreSQL 100% compatible.
+-- ============================================================================
+CREATE EXTENSION IF NOT EXISTS vector;

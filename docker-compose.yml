@@ -1,0 +1,116 @@
+# ==============================================================================
+# FieldOps AI — Local Orchestration (Docker Compose)
+# ==============================================================================
+# Architecture:
+#   - frontend   (React + Vite)         -> Port 5173 (Prod: Vercel Free Tier)
+#   - backend    (Java 25 + Spring Boot)-> Port 7070 (Prod: Render Free Tier)
+#   - ai-service (Python + FastAPI)     -> Port 8000 (Prod: Render Free Tier)
+#   - postgres   (PostgreSQL + pgvector)-> Port 5432 (Prod: Supabase Free Tier)
+#
+# Why Docker Compose?
+#   Ensures every developer (and CI) runs the exact same PostgreSQL + pgvector
+#   version and service networking locally without manual OS installations.
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Unified Relational + Vector Database (mirrors Supabase Free Tier)
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: fieldops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fieldops}
+      POSTGRES_USER: ${POSTGRES_USER:-fieldops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fieldops_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      # Named volume persists database data across container restarts
+      - fieldops_pg_data:/var/lib/postgresql/data
+      # Runs SQL scripts alphabetically on first-ever database initialization
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      # Prevents backend and ai-service from crashing while Postgres boots up
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fieldops} -d ${POSTGRES_DB:-fieldops}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fieldops-net
+
+  # ----------------------------------------------------------------------------
+  # 2. Core Business Backend (Java 25 + Spring Boot 3.x)
+  #    Owns: Auth/JWT, Haversine Technician Matching, SSE Live Map, PDF Receipts
+  # ----------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: fieldops-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fieldops}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-fieldops}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-fieldops_dev_password}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-in-production-32bytes}
+      # Service-to-service URL using Docker internal DNS ("ai-service")
+      AI_SERVICE_URL: http://ai-service:8000
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-dev-internal-secret}
+      SERVER_PORT: 7070
+    ports:
+      - "7070:7070"
+    networks:
+      - fieldops-net
+
+  # ----------------------------------------------------------------------------
+  # 3. AI & RAG Microservice (Python + FastAPI)
+  #    Owns: Gemini Vision Fault Diagnosis (JSON) + PDF Repair Manual RAG
+  # ----------------------------------------------------------------------------
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: fieldops-ai-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-fieldops}:${POSTGRES_PASSWORD:-fieldops_dev_password}@postgres:5432/${POSTGRES_DB:-fieldops}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-dev-internal-secret}
+    ports:
+      - "8000:8000"
+    networks:
+      - fieldops-net
+
+  # ----------------------------------------------------------------------------
+  # 4. Frontend Client (React + Vite + Tailwind + Leaflet.js)
+  # ----------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: fieldops-frontend
+    depends_on:
+      - backend
+    environment:
+      BACKEND_SCHEME: http
+      BACKEND_EXTERNAL_HOSTNAME: backend:7070
+    ports:
+      - "3000:10000"
+    networks:
+      - fieldops-net
+
+# Isolated virtual bridge network so containers resolve each other by service name
+networks:
+  fieldops-net:
+    driver: bridge
+
+volumes:
+  fieldops_pg_data:
