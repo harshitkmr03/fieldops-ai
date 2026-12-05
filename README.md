@@ -14,7 +14,7 @@
 ```mermaid
 flowchart LR
     UI["React 19 + Vite + Tailwind + Leaflet\n(Vercel Free Tier)"]
-    API["Java 21 + Spring Boot 3.5\nAuth · Haversine · SSE · OpenPDF\n(Render Free Tier)"]
+    API["Java 25 + Spring Boot 3.5\nAuth · Haversine · SSE · OpenPDF\n(Render Free Tier)"]
     AI["Python 3.12 + FastAPI\nVision Triage · PDF Chunker · RAG\n(Render Free Tier)"]
     DB[("PostgreSQL 16 + pgvector\n(Supabase Free Tier)")]
     GEM["Google Gemini API\n(Vision + Embeddings)"]
@@ -30,7 +30,7 @@ flowchart LR
 
 ## Engineering Highlights (Why It Stands Out)
 
-* **Polyglot Microservice Boundary:** Heavy PDF parsing (`pypdf`) and LLM calls run in Python FastAPI (`ai-service/`), isolating the Java 21 Spring Boot JVM (`backend/`) from memory spikes on 512 MB free-tier containers. Protected by constant-time `X-Internal-Secret` verification (`hmac.compare_digest`).
+* **Polyglot Microservice Boundary:** Heavy PDF parsing (`pypdf`) and LLM calls run in Python FastAPI (`ai-service/`), isolating the Java 25 Spring Boot JVM (`backend/`) from memory spikes on 512 MB free-tier containers. Protected by constant-time `X-Internal-Secret` verification (`hmac.compare_digest`).
 * **Deterministic AI Safety Guardrails + Resilience Fallback:** FastAPI strips `diy_steps` unconditionally whenever `severity` is `HIGH` or `CRITICAL`. If Gemini or FastAPI is offline/sleeping, Spring Boot falls back gracefully to deterministic local triage so customer intake never breaks.
 * **Concurrency-Safe Ticket Claiming:** `@Version` optimistic locking on `RepairTicket` & `Technician` prevents double-claiming race conditions cleanly (`409 Conflict`) without holding long database row locks.
 * **N+1 Query Prevention & Haversine Portability:** `@EntityGraph(attributePaths = "user")` fetches candidate technicians in a single SQL `JOIN`, while `GeoDistanceUtil` uses numerically stable `atan2` Haversine math that runs identically on H2 tests and Supabase Postgres.
@@ -44,7 +44,7 @@ flowchart LR
 | Layer | Technologies | Hosting (Free Tier) |
 | :--- | :--- | :--- |
 | **Frontend** | React 19, Vite 7, Tailwind CSS 3, Leaflet / React-Leaflet 5, Lucide Icons | **Vercel** |
-| **Core Backend** | Java 21, Spring Boot 3.5.16, Spring Security 6 (Stateless JWT + BCrypt), Spring Data JPA, `SseEmitter`, OpenPDF | **Render** (Docker) |
+| **Core Backend** | Java 25, Spring Boot 3.5.16, Spring Security 6 (Stateless JWT + BCrypt), Spring Data JPA, `SseEmitter`, OpenPDF | **Render** (Docker) |
 | **AI & RAG Service** | Python 3.12, FastAPI, `pypdf`, `httpx`, `psycopg`, Google Gemini API | **Render** (Docker) |
 | **Database & Vectors** | PostgreSQL 16 + `pgvector` (HNSW `vector(768)`), Flyway (`V1`–`V3`); H2 in-memory for fast JUnit tests | **Supabase** |
 | **Testing & CI/CD** | JUnit 5, Mockito, `MockMvc`, Pytest, ESLint 9, Docker Compose, GitHub Actions | **GitHub Actions** |
@@ -55,12 +55,12 @@ flowchart LR
 
 ```text
 fieldops-ai/
-├── .github/workflows/ci.yml       # Java 21 Maven + Python 3.12 Pytest + Node 22 ESLint/Build CI
+├── .github/workflows/ci.yml       # Java 25 Maven + Python 3.12 Pytest + Node 22 ESLint/Build CI
 ├── ai-service/                    # Python + FastAPI Vision Triage & PDF Manual RAG
 │   ├── app/                       # main.py, gemini_client.py, pdf_chunker.py, vector_store.py, sample_manuals.py
 │   ├── tests/                     # test_ai_service.py, test_pdf_chunker.py
 │   └── Dockerfile
-├── backend/                       # Java 21 + Spring Boot Core API
+├── backend/                       # Java 25 + Spring Boot Core API
 │   ├── src/main/java/com/fieldops/backend/
 │   │   ├── config/                # DemoDataSeeder, GlobalExceptionHandler
 │   │   ├── controller/            # AuthController, TicketController, AiController, HealthController

@@ -1,6 +1,6 @@
 # FieldOps AI — 100% Free-Tier Cloud Deployment Guide
 
-This guide deploys **FieldOps AI** live for **$0/month** across **Supabase** (PostgreSQL + `pgvector`), **Render** (Java 21 Spring Boot + Python FastAPI), **Vercel** (React + Vite + Leaflet), and **Google AI Studio** (Gemini free tier).
+This guide deploys **FieldOps AI** live for **$0/month** across **Supabase** (PostgreSQL + `pgvector`), **Render** (Java 25 Spring Boot + Python FastAPI), **Vercel** (React + Vite + Leaflet), and **Google AI Studio** (Gemini free tier).
 
 ---
 
@@ -46,7 +46,7 @@ git remote add origin https://github.com/<your-username>/fieldops-ai.git
 git push -u origin main
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) will immediately run **Java 21 Maven tests**, **Python 3.12 Pytest**, and **React ESLint + Vite build**.
+GitHub Actions (`.github/workflows/ci.yml`) will immediately run **Java 25 Maven tests**, **Python 3.12 Pytest**, and **React ESLint + Vite build**.
 
 ---
 

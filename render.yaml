@@ -29,7 +29,7 @@ services:
         sync: false # Set identical secret on both fieldops-ai-service and fieldops-backend
 
   # ----------------------------------------------------------------------------
-  # 2. Java 21 + Spring Boot Core Dispatch Backend
+  # 2. Java 25 + Spring Boot Core Dispatch Backend
   # ----------------------------------------------------------------------------
   - type: web
     name: fieldops-backend
