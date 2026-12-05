@@ -65,7 +65,7 @@ GitHub Actions (`.github/workflows/ci.yml`) will immediately run **Java 21 Maven
      - `SPRING_DATASOURCE_PASSWORD`: Your Supabase password
      - `INTERNAL_SERVICE_SECRET`: **Exact same secret** you entered on `fieldops-ai-service`
      - `CORS_ALLOWED_ORIGINS`: Leave temporary placeholder first, then update to your Vercel URL in Step 5!
-4. Deploy and wait for `fieldops-backend` Flyway migrations (`V1` + `V2`) to finish, then verify:
+4. Deploy and wait for `fieldops-backend` Flyway migrations (`V1`–`V3`) to finish, then verify:
    - `https://<your-ai-service>.onrender.com/health`
    - `https://<your-backend>.onrender.com/api/health`
 

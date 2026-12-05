@@ -21,7 +21,7 @@ flowchart LR
 
     UI -->|"HTTPS REST + SSE (?token=)"| API
     API -->|"HTTP + X-Internal-Secret"| AI
-    API -->|"JPA / Flyway V1-V2"| DB
+    API -->|"JPA / Flyway V1-V3"| DB
     AI -->|"pgvector HNSW Cosine <=>"| DB
     AI -->|"Structured JSON + Vector"| GEM
 ```
@@ -46,7 +46,7 @@ flowchart LR
 | **Frontend** | React 19, Vite 7, Tailwind CSS 3, Leaflet / React-Leaflet 5, Lucide Icons | **Vercel** |
 | **Core Backend** | Java 21, Spring Boot 3.5.16, Spring Security 6 (Stateless JWT + BCrypt), Spring Data JPA, `SseEmitter`, OpenPDF | **Render** (Docker) |
 | **AI & RAG Service** | Python 3.12, FastAPI, `pypdf`, `httpx`, `psycopg`, Google Gemini API | **Render** (Docker) |
-| **Database & Vectors** | PostgreSQL 16 + `pgvector` (HNSW `vector(768)`), Flyway (`V1`–`V2`); H2 in-memory for fast JUnit tests | **Supabase** |
+| **Database & Vectors** | PostgreSQL 16 + `pgvector` (HNSW `vector(768)`), Flyway (`V1`–`V3`); H2 in-memory for fast JUnit tests | **Supabase** |
 | **Testing & CI/CD** | JUnit 5, Mockito, `MockMvc`, Pytest, ESLint 9, Docker Compose, GitHub Actions | **GitHub Actions** |
 
 ---
@@ -68,7 +68,7 @@ fieldops-ai/
 │   │   ├── security/              # SecurityConfig, JwtTokenProvider, JwtAuthenticationFilter
 │   │   └── service/               # AuthService, TicketService, TechnicianMatchingService, AiGatewayService,
 │   │                              # RealtimeTelemetryService, WarrantyReceiptPdfService
-│   ├── src/main/resources/db/migration/  # Flyway V1 (core + pgvector) & V2 (DIY triage)
+│   ├── src/main/resources/db/migration/  # Flyway V1 (core + pgvector), V2 (after-photo), V3 (DIY triage)
 │   └── src/test/java/             # Integration, repository, matching & PDF unit suites
 ├── docker/postgres/init/          # Enables pgvector on local Docker boot
 ├── docs/
