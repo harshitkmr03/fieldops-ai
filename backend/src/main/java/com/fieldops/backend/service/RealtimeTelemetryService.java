@@ -1,5 +1,6 @@
 package com.fieldops.backend.service;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -64,5 +65,18 @@ public class RealtimeTelemetryService {
                 emittersByTicket.remove(ticketId);
             }
         }
+    }
+
+    @Scheduled(fixedDelay = 25000)
+    public void sendHeartbeats() {
+        emittersByTicket.forEach((ticketId, subscribers) -> {
+            for (SseEmitter emitter : subscribers) {
+                try {
+                    emitter.send(SseEmitter.event().comment("keepalive"));
+                } catch (IOException | IllegalStateException ex) {
+                    removeEmitter(ticketId, emitter);
+                }
+            }
+        });
     }
 }

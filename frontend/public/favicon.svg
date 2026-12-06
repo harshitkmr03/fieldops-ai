@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="fieldops-grad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#4F46E5" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#fieldops-grad)" />
+  <path
+    d="M42.6 17.4a9.5 9.5 0 0 0-12.7 11.9L17.6 41.6a3.4 3.4 0 0 0 4.8 4.8l12.3-12.3a9.5 9.5 0 0 0 11.9-12.7l-5.2 5.2-4-4 5.2-5.2Z"
+    fill="#FFFFFF"
+  />
+  <circle cx="47" cy="47" r="6" fill="#22D3EE" />
+</svg>

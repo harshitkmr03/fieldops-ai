@@ -1,10 +1,35 @@
 import math
+import re
 from dataclasses import dataclass
 from typing import Optional
 
 from app.config import get_settings
 from app.pdf_chunker import PdfChunk
-from app.schemas import ManualCitation, ManualSummary
+from app.schemas import ManualChunkDetail, ManualCitation, ManualDetailResponse, ManualSummary
+
+
+def _keyword_boost(query_text: Optional[str], content: str) -> float:
+    """Boosts exact error-code and meaningful token matches during vector retrieval."""
+    if not query_text:
+        return 0.0
+    q_tokens = set(re.findall(r"[a-z0-9]+", query_text.lower()))
+    c_tokens = set(re.findall(r"[a-z0-9]+", content.lower()))
+    if not q_tokens or not c_tokens:
+        return 0.0
+    overlap = q_tokens & c_tokens
+    boost = 0.0
+    for tok in overlap:
+        # Short alphanumeric codes like e4, e5, oe, ue, e15 carry strong diagnostic signal
+        if any(ch.isdigit() for ch in tok) or tok in {"oe", "ue"}:
+            boost += 0.35
+        elif len(tok) >= 4:
+            boost += 0.03
+    return boost
+
+
+MIN_RAW_SIMILARITY = 0.05
+MIN_STRICT_RANK = 0.22
+MIN_BROADENED_RANK = 0.28
 
 
 @dataclass
@@ -91,34 +116,77 @@ class InMemoryVectorStore:
         top_k: int = 3,
         brand: Optional[str] = None,
         appliance_type: Optional[str] = None,
+        query_text: Optional[str] = None,
     ) -> list[ManualCitation]:
-        scored: list[tuple[float, _StoredChunk]] = []
+        scored: list[tuple[float, float, _StoredChunk]] = []
         for ch in self._chunks:
             if brand and ch.brand.lower() != brand.strip().lower():
                 continue
             if appliance_type and appliance_type.strip().lower() not in ch.appliance_type.lower():
                 continue
             sim = _cosine_similarity(query_embedding, ch.embedding)
-            scored.append((sim, ch))
+            rank = sim + _keyword_boost(query_text, f"{ch.document_title} {ch.content}")
+            scored.append((rank, sim, ch))
 
+        broadened = False
         # If strict brand/appliance filter yielded nothing, broaden across all manuals
         if not scored and (brand or appliance_type):
+            broadened = True
             for ch in self._chunks:
                 sim = _cosine_similarity(query_embedding, ch.embedding)
-                scored.append((sim, ch))
+                rank = sim + _keyword_boost(query_text, f"{ch.document_title} {ch.content}")
+                scored.append((rank, sim, ch))
 
+        min_rank = MIN_BROADENED_RANK if broadened else MIN_STRICT_RANK
         scored.sort(key=lambda item: item[0], reverse=True)
-        return [
-            ManualCitation(
-                document_title=ch.document_title,
-                page_number=ch.page_number,
+        results = []
+        for rank, sim, ch in scored:
+            boost = rank - sim
+            if (sim >= MIN_RAW_SIMILARITY or boost >= 0.30) and rank >= min_rank:
+                results.append(
+                    ManualCitation(
+                        document_title=ch.document_title,
+                        page_number=ch.page_number,
+                        chunk_index=ch.chunk_index,
+                        similarity=round(min(0.99, max(float(sim), float(rank))), 4),
+                        excerpt=ch.content,
+                    )
+                )
+                if len(results) >= top_k:
+                    break
+        return results
+
+    def get_manual_detail(self, doc_id: int) -> Optional[ManualDetailResponse]:
+        doc = next((d for d in self._docs if d.id == doc_id), None)
+        if not doc:
+            return None
+        sections = [
+            ManualChunkDetail(
                 chunk_index=ch.chunk_index,
-                similarity=round(float(sim), 4),
-                excerpt=ch.content,
+                page_number=ch.page_number,
+                content=ch.content,
             )
-            for sim, ch in scored[:top_k]
-            if sim > 0.05
+            for ch in sorted(
+                (c for c in self._chunks if c.document_id == doc_id),
+                key=lambda item: (item.page_number, item.chunk_index),
+            )
         ]
+        return ManualDetailResponse(
+            id=doc.id,
+            brand=doc.brand,
+            appliance_type=doc.appliance_type,
+            title=doc.title,
+            total_chunks=doc.total_chunks,
+            sections=sections,
+        )
+
+    def delete_manual(self, doc_id: int) -> bool:
+        before = len(self._docs)
+        self._docs = [d for d in self._docs if d.id != doc_id]
+        if len(self._docs) == before:
+            return False
+        self._chunks = [c for c in self._chunks if c.document_id != doc_id]
+        return True
 
 
 class PgVectorStore:
@@ -188,6 +256,7 @@ class PgVectorStore:
         top_k: int = 3,
         brand: Optional[str] = None,
         appliance_type: Optional[str] = None,
+        query_text: Optional[str] = None,
     ) -> list[ManualCitation]:
         vec_literal = self._to_vector_literal(query_embedding)
         filters = []
@@ -201,7 +270,8 @@ class PgVectorStore:
             params.append(f"%{appliance_type.strip()}%")
 
         where_clause = ("WHERE " + " AND ".join(filters)) if filters else ""
-        params.extend([vec_literal, top_k])
+        fetch_limit = max(top_k * 4, 10)
+        params.extend([vec_literal, fetch_limit])
 
         sql = f"""
             SELECT d.title, c.page_number, c.chunk_index,
@@ -216,17 +286,62 @@ class PgVectorStore:
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute(sql, params)
             rows = cur.fetchall()
-            return [
-                ManualCitation(
-                    document_title=r[0],
+            ranked = []
+            for r in rows:
+                sim = float(r[3])
+                boost = _keyword_boost(query_text, f"{r[0]} {r[4]}")
+                score = sim + boost
+                if (sim < MIN_RAW_SIMILARITY and boost < 0.30) or score < MIN_STRICT_RANK:
+                    continue
+                ranked.append((
+                    score,
+                    ManualCitation(
+                        document_title=r[0],
+                        page_number=int(r[1] or 1),
+                        chunk_index=int(r[2]),
+                        similarity=round(min(0.99, max(sim, score)), 4),
+                        excerpt=r[4],
+                    ),
+                ))
+            ranked.sort(key=lambda item: item[0], reverse=True)
+            return [cit for _score, cit in ranked[:top_k]]
+
+    def get_manual_detail(self, doc_id: int) -> Optional[ManualDetailResponse]:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, brand, appliance_type, title, total_chunks FROM manual_documents WHERE id = %s",
+                (doc_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            cur.execute(
+                "SELECT chunk_index, page_number, content FROM manual_chunks WHERE document_id = %s ORDER BY page_number ASC, chunk_index ASC",
+                (doc_id,),
+            )
+            sections = [
+                ManualChunkDetail(
+                    chunk_index=int(r[0]),
                     page_number=int(r[1] or 1),
-                    chunk_index=int(r[2]),
-                    similarity=round(float(r[3]), 4),
-                    excerpt=r[4],
+                    content=r[2],
                 )
-                for r in rows
-                if float(r[3]) > 0.05
+                for r in cur.fetchall()
             ]
+            return ManualDetailResponse(
+                id=int(row[0]),
+                brand=row[1],
+                appliance_type=row[2],
+                title=row[3],
+                total_chunks=int(row[4]),
+                sections=sections,
+            )
+
+    def delete_manual(self, doc_id: int) -> bool:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM manual_documents WHERE id = %s", (doc_id,))
+            deleted = cur.rowcount > 0
+            conn.commit()
+            return deleted
 
 
 _MEMORY_SINGLETON = InMemoryVectorStore()

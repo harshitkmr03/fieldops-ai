@@ -5,6 +5,7 @@ import com.fieldops.backend.model.enums.TicketStatus;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
@@ -17,7 +18,28 @@ public final class AiIntegrationDtos {
 
     public record DiagnoseTicketRequest(
             String imageBase64,
-            String imageMimeType
+            String imageMimeType,
+            String language
+    ) {}
+
+    public record QuickDiagnoseRequest(
+            @NotBlank @Size(max = 80) String applianceType,
+            @Size(max = 80) String brand,
+            @NotBlank @Size(max = 1000) String symptomDescription,
+            String imageBase64,
+            String imageMimeType,
+            String language
+    ) {}
+
+    public record QuickDiagnoseResponse(
+            DiagnosisDto diagnosis,
+            List<ManualCitationDto> matchedManualCitations,
+            String aiProvider
+    ) {}
+
+    public record TtsRequest(
+            @NotBlank @Size(max = 800) String text,
+            @Size(max = 20) String language
     ) {}
 
     public record ManualCitationDto(
@@ -56,6 +78,21 @@ public final class AiIntegrationDtos {
             String applianceType,
             String title,
             Integer totalChunks
+    ) {}
+
+    public record ManualChunkDto(
+            int chunkIndex,
+            int pageNumber,
+            String content
+    ) {}
+
+    public record ManualDetailDto(
+            Long id,
+            String brand,
+            String applianceType,
+            String title,
+            Integer totalChunks,
+            List<ManualChunkDto> sections
     ) {}
 
     public record ManualIngestResponseDto(

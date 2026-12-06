@@ -77,18 +77,55 @@ SAMPLE_MANUALS = [
             "Level adjustable feet with spirit level and check suspension shock absorbers for wear.",
         ],
     },
+    {
+        "brand": "Samsung",
+        "appliance_type": "Refrigerator",
+        "title": "Samsung Frost-Free Refrigerator Cooling Guide",
+        "pages": [
+            "Weak Cooling or Warm Compartment: Check door rubber gasket seal for cold air leaks, ensure 3-4 inch rear condenser clearance, and clear tall food containers blocking interior air vents.",
+            "Frost Buildup on Evaporator Vents: Switch off mains power before defrosting naturally with doors open; check defrost heater thermal fuse and evaporator fan continuity (service technician only).",
+        ],
+    },
+    {
+        "brand": "Whirlpool",
+        "appliance_type": "Dishwasher",
+        "title": "Whirlpool Dishwasher Drain & Spray Care Guide",
+        "pages": [
+            "Water Not Draining or Standing in Sump: Disconnect power breaker, lift bottom cylinder mesh filter and rinse debris under running water, and inspect sink trap air-gap hose for blockages.",
+            "Poor Wash Performance: Remove rotating spray arms safely and flush blocked water jets with warm water; check inlet water valve filter screen for sediment.",
+        ],
+    },
+    {
+        "brand": "IFB",
+        "appliance_type": "Microwave",
+        "title": "IFB Convection Microwave Safety & Care Manual",
+        "pages": [
+            "Turntable Not Spinning or Uneven Heating: Unplug power cord before cleaning glass tray roller ring and coupler hub; test only microwave-safe ceramic containers.",
+            "HIGH-VOLTAGE HAZARD — Do NOT open outer cabinet: Capacitor and magnetron assembly retain lethal voltage even after unplugging. Sparks inside cavity (arcing) or no heating requires a verified Service Pro.",
+        ],
+    },
+    {
+        "brand": "Racold",
+        "appliance_type": "Water Heater",
+        "title": "Racold Storage Water Heater (Geyser) Service Guide",
+        "pages": [
+            "No Hot Water or Power Indicator Off: Check wall ELCB/MCB plug switch; thermal cutout reset requires technician inspection if tripped repeatedly. Keep 230V mains OFF before touching any outer housing.",
+            "Pressure Relief Valve Drip or Leak Near Wiring: Never block multi-function safety valve; switch off mains MCB immediately if water drips near power cable or thermostat cover and dispatch a Pro.",
+        ],
+    },
 ]
 
 
 async def seed_sample_manuals_if_empty(store) -> None:
-    """Seeds real PDF manuals into the vector store on startup if empty."""
+    """Idempotently seeds baseline PDF manuals so every home appliance has grounded citations."""
     try:
-        if store.count_documents() > 0:
-            return
+        existing_titles = {m.title.strip().lower() for m in store.list_documents()}
     except Exception:
         return
 
     for manual in SAMPLE_MANUALS:
+        if manual["title"].strip().lower() in existing_titles:
+            continue
         pdf_bytes = build_minimal_pdf(manual["pages"])
         chunks = extract_and_chunk_pdf(pdf_bytes)
         embeddings = [await embed_text(c.content) for c in chunks]

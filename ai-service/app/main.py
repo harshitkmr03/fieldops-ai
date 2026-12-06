@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile, status
 
 from app.gemini_client import answer_rag_question, diagnose_fault, embed_text
 from app.pdf_chunker import extract_and_chunk_pdf
@@ -7,12 +7,15 @@ from app.sample_manuals import seed_sample_manuals_if_empty
 from app.schemas import (
     DiagnoseRequest,
     DiagnosisResult,
+    ManualDetailResponse,
     ManualIngestResponse,
     ManualSummary,
     RagAskRequest,
     RagAskResponse,
+    TtsRequest,
 )
 from app.security import verify_internal_secret
+from app.tts_service import synthesize_speech_mp3
 from app.vector_store import get_vector_store
 
 
@@ -59,6 +62,7 @@ async def diagnose(req: DiagnoseRequest):
         top_k=2,
         brand=req.brand,
         appliance_type=req.appliance_type,
+        query_text=query_text,
     )
     return await diagnose_fault(req, citations)
 
@@ -114,6 +118,7 @@ async def ask_manual(req: RagAskRequest):
         top_k=req.top_k,
         brand=req.brand,
         appliance_type=req.appliance_type,
+        query_text=req.question,
     )
     answer, provider = await answer_rag_question(req.question, citations)
     return RagAskResponse(
@@ -131,3 +136,40 @@ async def ask_manual(req: RagAskRequest):
 )
 async def list_manuals():
     return get_vector_store().list_documents()
+
+
+@app.get(
+    "/api/v1/manuals/{doc_id}",
+    response_model=ManualDetailResponse,
+    dependencies=[Depends(verify_internal_secret)],
+)
+async def get_manual_detail(doc_id: int):
+    detail = get_vector_store().get_manual_detail(doc_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Manual not found")
+    return detail
+
+
+@app.delete(
+    "/api/v1/manuals/{doc_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_internal_secret)],
+)
+async def delete_manual(doc_id: int):
+    if not get_vector_store().delete_manual(doc_id):
+        raise HTTPException(status_code=404, detail="Manual not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.post(
+    "/api/v1/tts",
+    dependencies=[Depends(verify_internal_secret)],
+)
+async def text_to_speech(req: TtsRequest):
+    try:
+        mp3_bytes = await synthesize_speech_mp3(req.text, req.language)
+        return Response(content=mp3_bytes, media_type="audio/mpeg")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Voice synthesis unavailable") from exc

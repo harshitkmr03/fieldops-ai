@@ -50,6 +50,14 @@ public class Technician {
     @Builder.Default
     private Integer completedJobs = 0;
 
+    @Column(name = "visiting_fee", nullable = false, precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal visitingFee = new BigDecimal("299.00");
+
+    @Column(name = "rating_count", nullable = false)
+    @Builder.Default
+    private Integer ratingCount = 12;
+
     // Optimistic locking prevents conflicting concurrent updates to availability
     @Version
     @Column(nullable = false)

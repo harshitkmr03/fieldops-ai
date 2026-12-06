@@ -88,7 +88,20 @@ public class AiGatewayService {
                 .orElseThrow(() -> new EntityNotFoundException("Repair ticket not found: #" + ticketId));
         verifyRequesterOrAdmin(ticket, principal);
 
-        FastApiDiagnoseResponse aiResult = callFastApiDiagnose(ticket, request);
+        if (request != null && request.imageBase64() != null && !request.imageBase64().isBlank()
+                && (ticket.getBeforePhotoBase64() == null || ticket.getBeforePhotoBase64().isBlank())) {
+            ticket.setBeforePhotoBase64(request.imageBase64());
+            ticketRepository.save(ticket);
+        }
+
+        FastApiDiagnoseResponse aiResult = callFastApiDiagnose(
+                ticket.getApplianceType(),
+                ticket.getBrand(),
+                ticket.getSymptomDescription(),
+                request != null ? request.imageBase64() : null,
+                request != null ? request.imageMimeType() : null,
+                request != null ? request.language() : "en"
+        );
         SeverityLevel severity = parseSeverity(aiResult.severity());
 
         AiDiagnosis diagnosis = diagnosisRepository.findByTicketId(ticketId)
@@ -121,23 +134,8 @@ public class AiGatewayService {
                 "diyEligible", aiResult.diyEligible()
         ));
 
-        DiagnosisDto dto = new DiagnosisDto(
-                diagnosis.getFaultCategory(),
-                diagnosis.getSeverity(),
-                diagnosis.getProbableCause(),
-                diagnosis.getSafetyWarnings(),
-                diagnosis.getRecommendedTools(),
-                diagnosis.getEstimatedCostMin(),
-                diagnosis.getEstimatedCostMax(),
-                diagnosis.getEstimatedMinutes(),
-                diagnosis.getConfidenceScore(),
-                diagnosis.isDiyEligible(),
-                aiResult.diySteps() != null ? aiResult.diySteps() : List.of()
-        );
-
-        List<ManualCitationDto> citations = aiResult.citations() == null ? List.of() : aiResult.citations().stream()
-                .map(c -> new ManualCitationDto(c.documentTitle(), c.pageNumber(), c.chunkIndex(), c.similarity(), c.excerpt()))
-                .toList();
+        DiagnosisDto dto = toDiagnosisDto(aiResult, severity);
+        List<ManualCitationDto> citations = toCitationDtos(aiResult.citations());
 
         return new DiagnoseTicketResponse(
                 ticket.getId(),
@@ -146,6 +144,51 @@ public class AiGatewayService {
                 citations,
                 aiResult.aiProvider()
         );
+    }
+
+    /**
+     * Stateless public symptom check for first-time visitors before creating an account.
+     */
+    public QuickDiagnoseResponse quickDiagnose(QuickDiagnoseRequest request) {
+        FastApiDiagnoseResponse aiResult = callFastApiDiagnose(
+                request.applianceType().trim(),
+                request.brand() != null ? request.brand().trim() : null,
+                request.symptomDescription().trim(),
+                request.imageBase64(),
+                request.imageMimeType(),
+                request.language() != null ? request.language() : "en"
+        );
+        SeverityLevel severity = parseSeverity(aiResult.severity());
+        return new QuickDiagnoseResponse(
+                toDiagnosisDto(aiResult, severity),
+                toCitationDtos(aiResult.citations()),
+                aiResult.aiProvider()
+        );
+    }
+
+    private DiagnosisDto toDiagnosisDto(FastApiDiagnoseResponse aiResult, SeverityLevel severity) {
+        return new DiagnosisDto(
+                aiResult.faultCategory(),
+                severity,
+                aiResult.probableCause(),
+                aiResult.safetyWarnings(),
+                aiResult.recommendedTools(),
+                BigDecimal.valueOf(aiResult.estimatedCostMin()),
+                BigDecimal.valueOf(aiResult.estimatedCostMax()),
+                aiResult.estimatedMinutes(),
+                aiResult.confidenceScore(),
+                aiResult.diyEligible(),
+                aiResult.diySteps() != null ? aiResult.diySteps() : List.of()
+        );
+    }
+
+    private List<ManualCitationDto> toCitationDtos(List<FastApiCitation> citations) {
+        if (citations == null) {
+            return List.of();
+        }
+        return citations.stream()
+                .map(c -> new ManualCitationDto(c.documentTitle(), c.pageNumber(), c.chunkIndex(), c.similarity(), c.excerpt()))
+                .toList();
     }
 
     public ManualAskResponse askManual(ManualAskRequest request) {
@@ -169,7 +212,10 @@ public class AiGatewayService {
         List<ManualCitationDto> citations = resp.citations() == null ? List.of() : resp.citations().stream()
                 .map(c -> new ManualCitationDto(c.documentTitle(), c.pageNumber(), c.chunkIndex(), c.similarity(), c.excerpt()))
                 .toList();
-        return new ManualAskResponse(resp.answer(), citations, resp.groundedInManual(), resp.aiProvider());
+        String providerLabel = "grounded-fallback".equalsIgnoreCase(resp.aiProvider())
+                ? "Offline manual search"
+                : resp.aiProvider();
+        return new ManualAskResponse(resp.answer(), citations, resp.groundedInManual(), providerLabel);
     }
 
     public ManualIngestResponseDto ingestManual(
@@ -232,13 +278,60 @@ public class AiGatewayService {
                 .toList();
     }
 
-    private FastApiDiagnoseResponse callFastApiDiagnose(RepairTicket ticket, DiagnoseTicketRequest request) {
+    public ManualDetailDto getManualDetail(Long manualId) {
+        FastApiManualDetail remote = restClient.get()
+                .uri("/api/v1/manuals/{id}", manualId)
+                .header(INTERNAL_SECRET_HEADER, internalSecret)
+                .retrieve()
+                .body(FastApiManualDetail.class);
+        if (remote == null) {
+            throw new EntityNotFoundException("Manual not found: #" + manualId);
+        }
+        List<ManualChunkDto> sections = remote.sections() == null ? List.of() : remote.sections().stream()
+                .map(s -> new ManualChunkDto(s.chunkIndex(), s.pageNumber(), s.content()))
+                .toList();
+        return new ManualDetailDto(
+                remote.id(), remote.brand(), remote.applianceType(), remote.title(), remote.totalChunks(), sections);
+    }
+
+    public void deleteManual(Long manualId) {
+        restClient.delete()
+                .uri("/api/v1/manuals/{id}", manualId)
+                .header(INTERNAL_SECRET_HEADER, internalSecret)
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    public byte[] synthesizeSpeech(TtsRequest request) {
+        String lang = request.language() != null && !request.language().isBlank() ? request.language() : "en";
+        try {
+            return restClient.post()
+                    .uri("/api/v1/tts")
+                    .header(INTERNAL_SECRET_HEADER, internalSecret)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("text", request.text(), "language", lang))
+                    .retrieve()
+                    .body(byte[].class);
+        } catch (Exception ex) {
+            log.warn("AI TTS synthesis unavailable: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private FastApiDiagnoseResponse callFastApiDiagnose(
+            String applianceType,
+            String brand,
+            String symptomDescription,
+            String imageBase64,
+            String imageMimeType,
+            String language) {
         FastApiDiagnosePayload payload = new FastApiDiagnosePayload(
-                ticket.getApplianceType(),
-                ticket.getBrand(),
-                ticket.getSymptomDescription(),
-                request != null ? request.imageBase64() : null,
-                request != null && request.imageMimeType() != null ? request.imageMimeType() : "image/jpeg"
+                applianceType,
+                brand,
+                symptomDescription,
+                imageBase64,
+                imageMimeType != null && !imageMimeType.isBlank() ? imageMimeType : "image/jpeg",
+                language != null && !language.isBlank() ? language : "en"
         );
         try {
             FastApiDiagnoseResponse resp = restClient.post()
@@ -254,12 +347,18 @@ public class AiGatewayService {
         } catch (Exception ex) {
             log.warn("FastAPI AI service unavailable ({}); using resilient local fallback triage", ex.getMessage());
         }
-        return localFallback(ticket);
+        return localFallback(applianceType, symptomDescription, language);
     }
 
-    private FastApiDiagnoseResponse localFallback(RepairTicket ticket) {
-        String text = (ticket.getApplianceType() + " " + ticket.getSymptomDescription()).toLowerCase();
-        String category = text.contains("ac") || text.contains("hvac") ? "HVAC" : "APPLIANCE";
+    private static final java.util.regex.Pattern HVAC_PATTERN = java.util.regex.Pattern.compile(
+            "\\b(ac|hvac|split ac|air conditioner|compressor|thermostat|condenser|e4|e5)\\b");
+
+    private FastApiDiagnoseResponse localFallback(String applianceType, String symptomDescription, String language) {
+        String text = (applianceType + " " + symptomDescription).toLowerCase();
+        boolean isHi = language != null && (language.equalsIgnoreCase("hi")
+                || language.equalsIgnoreCase("hinglish")
+                || language.equalsIgnoreCase("hindi"));
+        String category = HVAC_PATTERN.matcher(text).find() ? "HVAC" : "APPLIANCE";
         boolean hazardous = text.contains("spark") || text.contains("smoke") || text.contains("burn")
                 || (text.contains("leak") && text.contains("switch"));
         String severity = hazardous ? "HIGH" : (text.contains("oe") || text.contains("filter") ? "LOW" : "MEDIUM");
@@ -267,36 +366,93 @@ public class AiGatewayService {
         boolean diyEligible = !hazardous && (text.contains("oe") || text.contains("filter")
                 || text.contains("not cooling") || text.contains("unbalanced") || text.contains("ue"));
 
+        String tools = isHi ? "मल्टीमीटर, इंसुलेटेड टूलकिट" : "Multimeter, insulated screwdriver set";
+        String cause = isHi
+                ? applianceType + " की तकनीकी जांच के लिए प्रमाणित टेक्नीशियन की सलाह दी जाती है।"
+                : "Preliminary local triage: certified technician inspection recommended for " + applianceType;
         List<String> diySteps = List.of();
-        if (diyEligible && text.contains("oe")) {
-            diySteps = List.of(
-                    "Unplug the washing machine from the wall socket before inspection.",
-                    "Place a shallow tray under the bottom-front flap and slowly unscrew the coin-trap filter.",
-                    "Clear lint, coins, or debris from the filter and check the rear drain hose for kinks.",
-                    "Re-tighten the cap and run a 5-minute Drain/Spin test; escalate to a technician only if OE persists."
-            );
+        if (diyEligible && (text.contains("oe") || text.contains("coin trap"))) {
+            cause = isHi
+                    ? "वॉशिंग मशीन का ड्रेन फ़िल्टर (coin trap) कचरे से जाम है या ड्रेन पाइप मुड़ा है।"
+                    : "Washing machine drain filter obstruction or kinked drain hose.";
+            tools = isHi ? "छोटा कटोरा, सूखा कपड़ा" : "Shallow bowl, dry cloth";
+            diySteps = isHi
+                    ? List.of(
+                            "सबसे पहले वॉशिंग मशीन का प्लग दीवार के सॉकेट से निकाल दें।",
+                            "नीचे आगे की तरफ छोटे फ्लैप के नीचे एक कटोरा रखें और फ्लैप खोलें।",
+                            "गोल फ़िल्टर कैप को धीरे से खोलकर सिक्के, धागे या कचरा साफ करें और पाइप सीधा करें।",
+                            "कैप वापस कसकर बंद करें और 5 मिनट का Drain/Spin चलाकर जांचें।"
+                    )
+                    : List.of(
+                            "Unplug the washing machine from the wall socket before inspection.",
+                            "Place a shallow tray under the bottom-front flap and slowly unscrew the coin-trap filter.",
+                            "Clear lint, coins, or debris from the filter and check the rear drain hose for kinks.",
+                            "Re-tighten the cap and run a 5-minute Drain/Spin test; escalate to a technician only if OE persists."
+                    );
+        } else if (diyEligible && category.equals("HVAC")) {
+            cause = isHi
+                    ? "इनडोर AC का जाली फ़िल्टर धूल से जाम होने के कारण हवा और कूलिंग कम है।"
+                    : "Dusty indoor AC mesh filter restricting airflow and cooling.";
+            tools = isHi ? "साफ़ पानी, मुलायम ब्रश, सूखा कपड़ा" : "Soft brush or water rinse, dry microfiber cloth";
+            diySteps = isHi
+                    ? List.of(
+                            "रिमोट से AC बंद करें और दीवार की MCB ऑफ करें।",
+                            "सामने का कवर धीरे से उठाकर दोनों जाली फ़िल्टर बाहर निकालें।",
+                            "फ़िल्टर को साफ़ पानी से धोकर पूरी तरह सुखाएं और वापस लगाकर 24°C पर चलाएं।"
+                    )
+                    : List.of(
+                            "Switch off the AC and turn off the wall MCB before lifting the front panel.",
+                            "Slide out the indoor mesh dust filters and rinse gently with clean water.",
+                            "Let the filters dry completely, slide them back in, and restart in Cool mode."
+                    );
+        } else if (diyEligible && (text.contains("ue") || text.contains("unbalanced"))) {
+            cause = isHi
+                    ? "स्पिन के दौरान ड्रम में कपड़े एक तरफ इकट्ठा हैं या मशीन के पैर समतल नहीं हैं।"
+                    : "Unbalanced drum load or uneven machine feet during spin.";
+            tools = isHi ? "किसी टूल की ज़रूरत नहीं" : "None required";
+            diySteps = isHi
+                    ? List.of(
+                            "मशीन को Pause करें और दीवार से प्लग निकाल दें।",
+                            "ड्रम खोलकर भारी कपड़ों को चारों तरफ बराबर फैला दें।",
+                            "मशीन के चारों पैर फ़र्श पर समतल जांचें और Spin चलाएं।"
+                    )
+                    : List.of(
+                            "Pause the cycle and unplug the washing machine.",
+                            "Redistribute heavy or tangled clothes evenly around the drum.",
+                            "Verify all four feet sit flat on the floor and run a short Spin test."
+                    );
         } else if (diyEligible) {
-            diySteps = List.of(
-                    "Switch off the appliance power before opening any external panel.",
-                    "Clean removable dust filters gently and let them dry completely.",
-                    "Verify the wall MCB/breaker is ON and restart after 5 minutes."
-            );
+            cause = isHi
+                    ? "सामान्य फ़िल्टर या पावर जांच से घर पर ठीक किया जा सकता है।"
+                    : "Minor airflow or power check suitable before calling a technician.";
+            tools = isHi ? "मुलायम ब्रश, सूखा कपड़ा" : "Soft brush, dry microfiber cloth";
+            diySteps = isHi
+                    ? List.of(
+                            "कोई भी बाहरी कवर खोलने से पहले मेन स्विच/MCB बंद करें।",
+                            "बाहरी धूल जाली या फ़िल्टर साफ करें और पूरी तरह सूखने दें।",
+                            "5 मिनट बाद स्विच चालू करके फिर से चलाएं।"
+                    )
+                    : List.of(
+                            "Switch off the appliance power before opening any external panel.",
+                            "Clean removable dust filters gently and let them dry completely.",
+                            "Verify the wall MCB/breaker is ON and restart after 5 minutes."
+                    );
         }
+
+        String safety = isHi
+                ? (hazardous ? "यूनिट को छूने से पहले तुरंत मुख्य MCB बंद कर दें।" : "कोई भी जांच शुरू करने से पहले प्लग या पावर स्विच बंद करें।")
+                : (hazardous ? "Switch off the dedicated MCB immediately and do not attempt DIY repairs." : "Unplug or switch off mains power before inspecting removable parts.");
 
         return new FastApiDiagnoseResponse(
                 category,
                 severity,
-                diyEligible
-                        ? "Minor issue detected — safe DIY checks available before requesting a technician."
-                        : "Preliminary local triage: certified technician inspection recommended for " + ticket.getApplianceType(),
-                hazardous
-                        ? "Switch off the dedicated MCB immediately and do not attempt DIY repairs."
-                        : "Unplug or switch off mains power before inspecting removable parts.",
-                "Multimeter, insulated screwdriver set",
+                cause,
+                safety,
+                tools,
                 500.0,
                 1500.0,
                 45,
-                0.78,
+                0.62,
                 diyEligible,
                 diySteps,
                 List.of(),
@@ -332,7 +488,8 @@ public class AiGatewayService {
             String brand,
             @JsonProperty("symptom_description") String symptomDescription,
             @JsonProperty("image_base64") String imageBase64,
-            @JsonProperty("image_mime_type") String imageMimeType
+            @JsonProperty("image_mime_type") String imageMimeType,
+            String language
     ) {}
 
     private record FastApiCitation(
@@ -387,5 +544,20 @@ public class AiGatewayService {
             @JsonProperty("appliance_type") String applianceType,
             String title,
             @JsonProperty("total_chunks") Integer totalChunks
+    ) {}
+
+    private record FastApiManualChunk(
+            @JsonProperty("chunk_index") int chunkIndex,
+            @JsonProperty("page_number") int pageNumber,
+            String content
+    ) {}
+
+    private record FastApiManualDetail(
+            Long id,
+            String brand,
+            @JsonProperty("appliance_type") String applianceType,
+            String title,
+            @JsonProperty("total_chunks") Integer totalChunks,
+            List<FastApiManualChunk> sections
     ) {}
 }

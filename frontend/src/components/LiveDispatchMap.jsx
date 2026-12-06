@@ -65,26 +65,27 @@ export default function LiveDispatchMap({
 }) {
   const center = useMemo(() => [issueLat, issueLng], [issueLat, issueLng])
 
-  const assignedPos = assignedTechnician?.currentLat && assignedTechnician?.currentLng
-    ? [assignedTechnician.currentLat, assignedTechnician.currentLng]
-    : null
+  const assignedPos =
+    assignedTechnician?.currentLat != null && assignedTechnician?.currentLng != null
+      ? [assignedTechnician.currentLat, assignedTechnician.currentLng]
+      : null
 
   return (
     <div
       role="region"
       aria-label={onSelectLocation ? 'Service location map' : 'Technician dispatch map'}
-      className={`relative overflow-hidden rounded-2xl border border-ops-border bg-ops-canvas ${heightClass}`}
+      className={`relative isolate z-0 overflow-hidden rounded-2xl border border-ops-border bg-ops-canvas ${heightClass}`}
     >
-      <MapContainer center={center} zoom={12} className="h-full w-full z-0">
+      <MapContainer center={center} zoom={12} className="z-0 h-full w-full">
         <TileLayer
-          attribution='&copy; <a href="https://carto.com/">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
         <AutoCenter center={center} />
         <MapClickHandler onSelectLocation={onSelectLocation} />
 
-        {/* Haversine Search Radius */}
+        {/* Search Radius */}
         <Circle
           center={center}
           radius={radiusKm * 1000}
@@ -100,9 +101,9 @@ export default function LiveDispatchMap({
         {/* Issue Site Pin */}
         <Marker position={center} icon={issueIcon}>
           <Popup>
-            <div className="text-xs">
+            <div className="space-y-0.5 text-xs">
               <p className="font-bold text-rose-700">Service location</p>
-              <p className="font-mono text-[11px] text-slate-300">
+              <p className="font-mono text-[11px] text-slate-600">
                 {issueLat.toFixed(4)}, {issueLng.toFixed(4)}
               </p>
             </div>
@@ -118,10 +119,10 @@ export default function LiveDispatchMap({
             />
             <Marker position={assignedPos} icon={techIcon(true)}>
               <Popup>
-                <div className="text-xs space-y-0.5">
+                <div className="space-y-0.5 text-xs">
                   <p className="font-bold text-ops-cyan">{assignedTechnician.fullName}</p>
-                  <p className="text-slate-300">Assigned ({assignedTechnician.specialty})</p>
-                  <p className="font-mono text-[10px] text-slate-400">
+                  <p className="text-slate-700">Assigned ({assignedTechnician.specialty})</p>
+                  <p className="font-mono text-[10px] text-slate-500">
                     {assignedPos[0].toFixed(4)}, {assignedPos[1].toFixed(4)}
                   </p>
                 </div>
@@ -130,7 +131,7 @@ export default function LiveDispatchMap({
           </>
         )}
 
-        {/* Nearby Haversine Candidate Pins (when unassigned) */}
+        {/* Nearby Candidate Pins (when unassigned) */}
         {!assignedPos &&
           nearbyTechnicians.map((tech) => (
             <Marker
@@ -139,13 +140,13 @@ export default function LiveDispatchMap({
               icon={techIcon(false)}
             >
               <Popup>
-                <div className="text-xs space-y-0.5">
+                <div className="space-y-0.5 text-xs">
                   <p className="font-bold text-ops-amber">{tech.fullName}</p>
-                  <p className="text-slate-300">
+                  <p className="text-slate-700">
                     {tech.specialty} • ★ {tech.rating}
                   </p>
-                  <p className="font-mono text-[11px] text-ops-cyan">
-                    {tech.distanceKm} km • ETA ~{tech.estimatedArrivalMinutes} min
+                  <p className="font-mono text-[11px] font-semibold text-ops-cyan">
+                    {tech.distanceKm} km away • ETA ~{tech.estimatedArrivalMinutes} min
                   </p>
                 </div>
               </Popup>
@@ -154,12 +155,12 @@ export default function LiveDispatchMap({
       </MapContainer>
 
       {/* Map Legend Overlay */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap items-center gap-3 rounded-xl border border-ops-border bg-ops-surface/90 px-3 py-1.5 text-[11px] backdrop-blur-md">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap items-center gap-3 rounded-xl border border-ops-border bg-ops-surface/95 px-3 py-1.5 text-[11px] shadow-sm backdrop-blur-md">
         <span className="flex items-center gap-1.5 text-slate-700">
-          <span className="h-2.5 w-2.5 rounded-full bg-ops-rose" /> Service location
+          <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Service location
         </span>
         <span className="flex items-center gap-1.5 text-slate-700">
-          <span className="h-2.5 w-2.5 rounded-full bg-ops-cyan" /> Technician
+          <span className="h-2.5 w-2.5 rounded-full bg-ops-cyan" /> Assigned pro
         </span>
         {!assignedPos && (
           <span className="flex items-center gap-1.5 text-slate-700">
@@ -167,7 +168,7 @@ export default function LiveDispatchMap({
           </span>
         )}
         {onSelectLocation && (
-          <span className="text-[10px] font-medium text-ops-cyan">Tap map to set location</span>
+          <span className="text-[10px] font-semibold text-ops-cyan">Tap map to move pin</span>
         )}
       </div>
     </div>

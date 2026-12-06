@@ -12,7 +12,10 @@ public record MatchedTechnicianDto(
         Double currentLat,
         Double currentLng,
         BigDecimal rating,
+        Integer ratingCount,
         Integer completedJobs,
+        BigDecimal visitingFee,
+        boolean verified,
         double distanceKm,
         int estimatedArrivalMinutes
 ) {}

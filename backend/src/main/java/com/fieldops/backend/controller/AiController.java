@@ -4,6 +4,7 @@ import com.fieldops.backend.dto.AiIntegrationDtos.*;
 import com.fieldops.backend.security.UserPrincipal;
 import com.fieldops.backend.service.AiGatewayService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,23 @@ public class AiController {
 
     public AiController(AiGatewayService aiGatewayService) {
         this.aiGatewayService = aiGatewayService;
+    }
+
+    @PostMapping("/public/diagnose")
+    public ResponseEntity<QuickDiagnoseResponse> quickDiagnose(@Valid @RequestBody QuickDiagnoseRequest request) {
+        return ResponseEntity.ok(aiGatewayService.quickDiagnose(request));
+    }
+
+    @PostMapping("/public/tts")
+    public ResponseEntity<byte[]> textToSpeech(@Valid @RequestBody TtsRequest request) {
+        byte[] mp3 = aiGatewayService.synthesizeSpeech(request);
+        if (mp3 == null || mp3.length == 0) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("audio/mpeg"))
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+                .body(mp3);
     }
 
     @PostMapping("/tickets/{id}/diagnose")
@@ -53,5 +71,16 @@ public class AiController {
     @GetMapping("/manuals")
     public ResponseEntity<List<ManualSummaryDto>> listManuals() {
         return ResponseEntity.ok(aiGatewayService.listManuals());
+    }
+
+    @GetMapping("/manuals/{id}")
+    public ResponseEntity<ManualDetailDto> getManualDetail(@PathVariable Long id) {
+        return ResponseEntity.ok(aiGatewayService.getManualDetail(id));
+    }
+
+    @DeleteMapping("/manuals/{id}")
+    public ResponseEntity<Void> deleteManual(@PathVariable Long id) {
+        aiGatewayService.deleteManual(id);
+        return ResponseEntity.noContent().build();
     }
 }

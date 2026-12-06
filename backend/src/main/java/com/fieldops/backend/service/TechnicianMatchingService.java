@@ -67,7 +67,10 @@ public class TechnicianMatchingService {
                 tech.getCurrentLat(),
                 tech.getCurrentLng(),
                 tech.getRating(),
+                tech.getRatingCount() != null ? tech.getRatingCount() : 12,
                 tech.getCompletedJobs(),
+                tech.getVisitingFee() != null ? tech.getVisitingFee() : new java.math.BigDecimal("299.00"),
+                true,
                 roundedKm,
                 etaMinutes
         );

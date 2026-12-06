@@ -49,5 +49,9 @@ class WarrantyReceiptPdfServiceTest {
         assertTrue(pdf.length > 500, "Expected substantial PDF byte output");
         String header = new String(pdf, 0, 5, StandardCharsets.US_ASCII);
         assertEquals("%PDF-", header);
+
+        byte[] usdPdf = pdfService.renderReceiptPdf(ticket, receipt, "USD");
+        assertNotNull(usdPdf);
+        assertEquals("%PDF-", new String(usdPdf, 0, 5, StandardCharsets.US_ASCII));
     }
 }

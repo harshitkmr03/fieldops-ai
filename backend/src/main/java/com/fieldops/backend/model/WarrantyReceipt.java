@@ -40,6 +40,15 @@ public class WarrantyReceipt {
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "visiting_fee_amount", precision = 10, scale = 2)
+    private BigDecimal visitingFeeAmount;
+
+    @Column(name = "parts_amount", precision = 10, scale = 2)
+    private BigDecimal partsAmount;
+
+    @Column(name = "labor_amount", precision = 10, scale = 2)
+    private BigDecimal laborAmount;
+
     @Column(name = "work_summary", nullable = false, columnDefinition = "TEXT")
     private String workSummary;
 

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * REST + SSE endpoints for repair ticket intake, Haversine technician discovery,
@@ -74,11 +75,52 @@ public class TicketController {
         return ResponseEntity.ok(ticketService.resolveByDiy(id, principal));
     }
 
+    @PostMapping("/tickets/{id}/cancel")
+    public ResponseEntity<TicketResponse> cancelTicket(
+            @PathVariable Long id,
+            @RequestBody(required = false) CancelTicketRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ticketService.cancelTicket(id, request, principal));
+    }
+
+    @PostMapping("/tickets/{id}/pay")
+    public ResponseEntity<TicketResponse> payTicket(
+            @PathVariable Long id,
+            @Valid @RequestBody PayTicketRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ticketService.payTicket(id, request, principal));
+    }
+
+    @PostMapping("/tickets/{id}/rate")
+    public ResponseEntity<TicketResponse> rateTicket(
+            @PathVariable Long id,
+            @Valid @RequestBody RateTicketRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ticketService.rateTicket(id, request, principal));
+    }
+
+    @GetMapping("/tickets/{id}/messages")
+    public ResponseEntity<List<TicketMessageDto>> getMessages(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ticketService.getMessages(id, principal));
+    }
+
+    @PostMapping("/tickets/{id}/messages")
+    public ResponseEntity<TicketMessageDto> postMessage(
+            @PathVariable Long id,
+            @Valid @RequestBody TicketMessageRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ticketService.postMessage(id, request, principal));
+    }
+
     @GetMapping("/tickets/{id}/receipt/pdf")
     public ResponseEntity<byte[]> downloadReceiptPdf(
             @PathVariable Long id,
+            @RequestParam(defaultValue = "INR") String currency,
             @AuthenticationPrincipal UserPrincipal principal) {
-        byte[] pdfBytes = ticketService.generateReceiptPdf(id, principal);
+        byte[] pdfBytes = ticketService.generateReceiptPdf(id, principal, currency);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
@@ -113,6 +155,20 @@ public class TicketController {
             @Valid @RequestBody LocationUpdateRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(ticketService.updateTechnicianLocation(id, request, principal));
+    }
+
+    @PostMapping("/dispatch/tickets/{id}/start")
+    public ResponseEntity<TicketResponse> startRepair(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ticketService.startRepair(id, principal));
+    }
+
+    @PostMapping("/dispatch/availability")
+    public ResponseEntity<Map<String, Object>> updateAvailability(
+            @Valid @RequestBody AvailabilityUpdateRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ticketService.updateAvailability(request, principal));
     }
 
     @PostMapping("/dispatch/tickets/{id}/complete")

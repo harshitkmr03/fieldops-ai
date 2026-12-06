@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -64,7 +65,27 @@ class AiControllerIntegrationTest {
                 .andExpect(jsonPath("$.diagnosis.diyEligible").value(false))
                 .andExpect(jsonPath("$.aiProvider").value("java-resilience-fallback"));
 
-        assertTrue(diagnosisRepository.findByTicketId(ticketId).isPresent());
+        var diagEntity = diagnosisRepository.findByTicketId(ticketId).orElseThrow();
+        diagEntity.setRawJson("""
+                {
+                  "matched_manual_citations": [
+                    {
+                      "document_title": "Daikin Split AC Inverter Service Manual",
+                      "page_number": 1,
+                      "chunk_index": 0,
+                      "similarity": 0.63,
+                      "excerpt": "Error Code E4: Indoor condensate drain pump float switch open."
+                    }
+                  ]
+                }
+                """);
+        diagnosisRepository.save(diagEntity);
+
+        mockMvc.perform(get("/api/tickets/" + ticketId)
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matchedManualCitations[0].documentTitle").value("Daikin Split AC Inverter Service Manual"))
+                .andExpect(jsonPath("$.matchedManualCitations[0].pageNumber").value(1));
 
         // Customer cannot call technician-only manual RAG ask endpoint
         mockMvc.perform(post("/api/manuals/ask")
@@ -113,6 +134,24 @@ class AiControllerIntegrationTest {
         mockMvc.perform(post("/api/dispatch/tickets/" + ticketId + "/claim")
                         .header("Authorization", "Bearer " + techToken))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void publicQuickDiagnoseWorksWithoutAuthentication() throws Exception {
+        mockMvc.perform(post("/api/public/diagnose")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "applianceType": "Washing Machine",
+                                  "brand": "LG",
+                                  "symptomDescription": "Showing OE drain timeout error"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.diagnosis.faultCategory").value("APPLIANCE"))
+                .andExpect(jsonPath("$.diagnosis.diyEligible").value(true))
+                .andExpect(jsonPath("$.diagnosis.diySteps").isArray())
+                .andExpect(jsonPath("$.aiProvider").value("java-resilience-fallback"));
     }
 
     private String demoLogin(String role) throws Exception {

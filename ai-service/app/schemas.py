@@ -8,6 +8,7 @@ class DiagnoseRequest(BaseModel):
     symptom_description: str = Field(..., min_length=3)
     image_base64: Optional[str] = None
     image_mime_type: Optional[str] = "image/jpeg"
+    language: Optional[str] = Field(default="en", max_length=20)
 
 
 class ManualCitation(BaseModel):
@@ -63,3 +64,23 @@ class RagAskResponse(BaseModel):
     citations: list[ManualCitation]
     grounded_in_manual: bool
     ai_provider: str
+
+
+class TtsRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=800)
+    language: Optional[str] = Field(default="en", max_length=20)
+
+
+class ManualChunkDetail(BaseModel):
+    chunk_index: int
+    page_number: int
+    content: str
+
+
+class ManualDetailResponse(BaseModel):
+    id: int
+    brand: str
+    appliance_type: str
+    title: str
+    total_chunks: int
+    sections: list[ManualChunkDetail] = []

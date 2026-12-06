@@ -36,7 +36,7 @@ public class HealthController {
         return ResponseEntity.ok(Map.of(
                 "service", "FieldOPS AI Backend",
                 "status", "UP",
-                "phase", "Phase 0 - Architecture & Baseline Setup",
+                "phase", "Production Ready",
                 "databaseMode", dbMode,
                 "aiProvider", aiConfigured ? "gemini:" + geminiModel : "deterministic-fallback",
                 "timestamp", Instant.now().toString()

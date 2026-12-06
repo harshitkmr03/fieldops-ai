@@ -41,4 +41,48 @@ public final class AuthDtos {
             Role role,
             Long technicianId
     ) {}
+
+    public record UpdateProfileRequest(
+            @NotBlank @Size(max = 120) String fullName,
+            @Size(max = 40) String phone,
+            Boolean emailAlertsEnabled,
+            Boolean smsAlertsEnabled,
+            @Size(max = 60) String specialty,
+            Boolean available,
+            Double currentLat,
+            Double currentLng
+    ) {}
+
+    public record ProfileResponse(
+            Long userId,
+            String fullName,
+            String email,
+            String phone,
+            boolean emailVerified,
+            boolean emailAlertsEnabled,
+            boolean smsAlertsEnabled,
+            Role role,
+            Long technicianId,
+            String specialty,
+            Boolean available,
+            Double currentLat,
+            Double currentLng,
+            java.math.BigDecimal rating,
+            Integer completedJobs
+    ) {}
+
+    public record ForgotPasswordRequest(
+            @NotBlank @Email @Size(max = 180) String email
+    ) {}
+
+    public record ResetPasswordRequest(
+            @NotBlank @Email @Size(max = 180) String email,
+            @NotBlank @Size(max = 120) String token,
+            @NotBlank @Size(min = 6, max = 100) String newPassword
+    ) {}
+
+    public record ChangePasswordRequest(
+            @NotBlank String currentPassword,
+            @NotBlank @Size(min = 6, max = 100) String newPassword
+    ) {}
 }

@@ -61,6 +61,8 @@ services:
       # Service-to-service URL using Docker internal DNS ("ai-service")
       AI_SERVICE_URL: http://ai-service:8000
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-dev-internal-secret}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       SERVER_PORT: 7070
     ports:
       - "7070:7070"
@@ -82,7 +84,8 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-fieldops}:${POSTGRES_PASSWORD:-fieldops_dev_password}@postgres:5432/${POSTGRES_DB:-fieldops}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-dev-internal-secret}
     ports:
       - "8000:8000"

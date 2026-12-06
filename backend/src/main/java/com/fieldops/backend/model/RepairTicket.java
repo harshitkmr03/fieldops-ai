@@ -4,6 +4,7 @@ import com.fieldops.backend.model.enums.TicketStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
@@ -44,6 +45,30 @@ public class RepairTicket {
     @Column(name = "photo_url", length = 500)
     private String photoUrl;
 
+    @Column(name = "before_photo_base64", columnDefinition = "TEXT")
+    private String beforePhotoBase64;
+
+    @Column(name = "service_address", length = 300)
+    private String serviceAddress;
+
+    @Column(name = "contact_phone", length = 40)
+    private String contactPhone;
+
+    @Column(name = "preferred_slot", length = 80)
+    private String preferredSlot;
+
+    @Column(name = "cancel_reason", length = 255)
+    private String cancelReason;
+
+    @Column(name = "customer_rating")
+    private Integer customerRating;
+
+    @Column(name = "customer_review", length = 500)
+    private String customerReview;
+
+    @Column(name = "warranty_claim_source_id")
+    private Long warrantyClaimSourceId;
+
     @Column(name = "issue_lat", nullable = false)
     private Double issueLat;
 
@@ -54,6 +79,22 @@ public class RepairTicket {
     @Column(nullable = false, length = 30)
     @Builder.Default
     private TicketStatus status = TicketStatus.OPEN;
+
+    @Column(name = "payment_status", nullable = false, length = 30)
+    @Builder.Default
+    private String paymentStatus = "UNPAID";
+
+    @Column(name = "payment_method", length = 30)
+    private String paymentMethod;
+
+    @Column(name = "payment_reference", length = 120)
+    private String paymentReference;
+
+    @Column(name = "paid_amount", precision = 10, scale = 2)
+    private BigDecimal paidAmount;
+
+    @Column(name = "paid_at")
+    private Instant paidAt;
 
     // Optimistic lock: Hibernate increments version on UPDATE and throws
     // OptimisticLockingFailureException if another transaction modified this row first.

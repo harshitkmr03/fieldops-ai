@@ -36,6 +36,27 @@ public class User {
     @Column(nullable = false, length = 30)
     private Role role;
 
+    @Column(length = 40)
+    private String phone;
+
+    @Column(name = "email_verified", nullable = false)
+    @Builder.Default
+    private boolean emailVerified = false;
+
+    @Column(name = "email_alerts_enabled", nullable = false)
+    @Builder.Default
+    private boolean emailAlertsEnabled = true;
+
+    @Column(name = "sms_alerts_enabled", nullable = false)
+    @Builder.Default
+    private boolean smsAlertsEnabled = true;
+
+    @Column(name = "reset_token", length = 120)
+    private String resetToken;
+
+    @Column(name = "reset_token_expires_at")
+    private Instant resetTokenExpiresAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

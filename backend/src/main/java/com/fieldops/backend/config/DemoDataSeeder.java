@@ -59,6 +59,7 @@ public class DemoDataSeeder implements CommandLineRunner {
                 .email("customer@fieldops.ai")
                 .passwordHash(hash)
                 .role(Role.CUSTOMER)
+                .emailVerified(true)
                 .build());
 
         User hvacUser = userRepository.save(User.builder()
@@ -66,6 +67,7 @@ public class DemoDataSeeder implements CommandLineRunner {
                 .email("tech.hvac@fieldops.ai")
                 .passwordHash(hash)
                 .role(Role.TECHNICIAN)
+                .emailVerified(true)
                 .build());
 
         User applianceUser = userRepository.save(User.builder()
@@ -73,6 +75,7 @@ public class DemoDataSeeder implements CommandLineRunner {
                 .email("tech.appliance@fieldops.ai")
                 .passwordHash(hash)
                 .role(Role.TECHNICIAN)
+                .emailVerified(true)
                 .build());
 
         technicianRepository.save(Technician.builder()
@@ -82,7 +85,9 @@ public class DemoDataSeeder implements CommandLineRunner {
                 .currentLng(77.2190)
                 .available(true)
                 .rating(new BigDecimal("4.92"))
+                .ratingCount(42)
                 .completedJobs(42)
+                .visitingFee(new BigDecimal("299.00"))
                 .build());
 
         technicianRepository.save(Technician.builder()
@@ -92,7 +97,9 @@ public class DemoDataSeeder implements CommandLineRunner {
                 .currentLng(77.2270)
                 .available(true)
                 .rating(new BigDecimal("4.85"))
+                .ratingCount(29)
                 .completedJobs(29)
+                .visitingFee(new BigDecimal("249.00"))
                 .build());
 
         ticketRepository.save(RepairTicket.builder()
@@ -100,6 +107,8 @@ public class DemoDataSeeder implements CommandLineRunner {
                 .applianceType("Split AC")
                 .brand("Daikin")
                 .symptomDescription("Indoor unit flashing E4 error code and dripping water.")
+                .serviceAddress("B-14, Connaught Place, New Delhi")
+                .preferredSlot("ASAP (within 1 hr)")
                 .issueLat(28.6139)
                 .issueLng(77.2090)
                 .status(TicketStatus.OPEN)
